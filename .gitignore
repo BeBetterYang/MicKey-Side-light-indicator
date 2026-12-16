@@ -1,0 +1,17 @@
+# Local builds and IDE files
+*.exe
+*.res
+*.obj
+*.o
+*.pdb
+*.log
+*.tmp
+.vs/
+.vscode/
+.zig-cache/
+zig-out/
+build/
+out/
+settings.json
+Thumbs.db
+Desktop.ini
