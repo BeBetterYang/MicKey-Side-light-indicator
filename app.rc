@@ -1,0 +1,17 @@
+// UTF-8 Win32 resources for MicKey.
+#pragma code_page(65001)
+1 ICON "app.ico"
+2 ICON "green.ico"
+3 ICON "red.ico"
+4 WAVE "on.wav"
+5 WAVE "off.wav"
+6 DIALOGEX 0,0,212,76
+STYLE 0x80c800c0
+CAPTION "MicKey"
+FONT 10, "Microsoft YaHei UI"
+BEGIN
+    LTEXT "请按下新的组合键，例如 Ctrl + Q", -1, 10,8,195,13
+    CTEXT "", 101, 10,25,192,14
+    DEFPUSHBUTTON "确定",1,94,50,50,17
+    PUSHBUTTON "取消",2,151,50,50,17
+END
