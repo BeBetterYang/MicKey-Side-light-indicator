@@ -1,5 +1,49 @@
 #pragma once
 #include "playback.h"
+#include "dialogs.h"
+
+// Exercise the actual Win32 control without displaying a window or changing
+// the user's audio configuration. Re-open with the simulated saved values.
+inline bool checkPicker(HINSTANCE module){
+    RECT other{-1920,-60,0,1020};
+    POINT pos=Dialogs::corner(other,400,180,16);
+    if(pos.x!=-416||pos.y!=824)return false;
+    RECT tiny{10,20,210,110};
+    pos=Dialogs::corner(tiny,400,180,16);
+    if(pos.x!=10||pos.y!=20||!Dialogs::initList())return false;
+    static int writes;
+    static bool saved[3];
+    writes=0;saved[0]=saved[1]=true;saved[2]=false;
+    wchar_t a[]=L"a",b[]=L"b",c[]=L"c";
+    Playback::Output rows[]={{a,L"Monitor",true},{b,L"Speaker",true},{c,L"USB & HDMI",false}};
+    Dialogs::Picker picker{rows,3,b,{0,0},[](LPCWSTR id,bool enable){
+        if(*id==L'c')return false;
+        ++writes;saved[*id-L'a']=enable;return true;
+    }};
+    auto open=[&](){
+        picker.ready=false;
+        return CreateDialogParamW(module,MAKEINTRESOURCEW(7),nullptr,Dialogs::Picker::proc,
+                                  reinterpret_cast<LPARAM>(&picker));
+    };
+    HWND dlg=open();
+    if(!dlg)return false;
+    auto list=GetDlgItem(dlg,201);
+    bool ok=picker.ready&&writes==0&&ListView_GetItemCount(list)==3;
+    ListView_SetCheckState(list,0,FALSE);
+    ListView_SetCheckState(list,1,FALSE);
+    ok=ok&&writes==2&&!saved[0]&&!saved[1]&&IsWindow(dlg);
+    ListView_SetCheckState(list,0,TRUE);
+    ListView_SetCheckState(list,2,TRUE);
+    ok=ok&&writes==3&&saved[0]&&!saved[1]&&!ListView_GetCheckState(list,2)&&IsWindow(dlg);
+    DestroyWindow(dlg);
+    for(int i=0;i<3;++i)rows[i].included=saved[i];
+    dlg=open();
+    if(!dlg)return false;
+    list=GetDlgItem(dlg,201);
+    ok=ok&&writes==3&&ListView_GetCheckState(list,0)&&!ListView_GetCheckState(list,1);
+    DestroyWindow(dlg);
+    return ok;
+}
 
 inline bool checkPlayback(){
     using namespace Playback;
@@ -51,6 +95,8 @@ struct Mock {
     void delay(int){}
 };
 int checkProtocol(HINSTANCE module){
+    if(!checkPicker(module))return 42;
+    puts("PASS: multi-select, save, reopen, failed write, dialog placement");
     if(!checkPlayback())return 41;
     puts("PASS: playback order, wrap, exclusion, offline, single/empty list, roles, rollback");
     using namespace Lights;

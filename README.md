@@ -25,10 +25,14 @@ MicKey 是一个原生 C++ 托盘程序。一个进程即可控制 AL75 Pro 和 
 
 ## 选择播放设备
 
-右键托盘图标，打开「参与循环的播放设备」。勾选表示加入循环，「当前」表示默认多媒体输出。如果只想在耳机和音箱之间切换，取消勾选显示器即可。也可直接点击托盘菜单的「切换播放设备」。
+右键托盘图标，打开「参与循环的播放设备…」。多选面板和「设置快捷键」窗口都会出现在托盘所在屏幕的右下角，避开任务栏。
+
+1. 在同一个面板里连续点击设备名或复选框。勾选表示加入循环，「当前」表示默认多媒体输出。比如只想在耳机和音箱之间切换，就取消勾选显示器。
+2. 每次修改都会自动保存，底部显示已选数量。点「完成」、按 <kbd>Esc</kbd> 或点击面板外部即可关闭，已保存的选择会保留。
+3. 按 <kbd>Insert</kbd> 或在托盘菜单点击「切换播放设备」即可切换。勾选设备本身不会改变当前输出。
 
 - 默认包含所有在线输出，按显示名称排序，跳过断开或取消勾选的设备。到达末尾后回到第一台。只有一台可选时保持或切到该设备，全部取消勾选时只提示。
-- 只在打开菜单或切换时枚举设备，不增加后台轮询。排除项按 Windows 音频端点 ID 保存在当前用户的 `HKCU\Software\MicScrollLockLed\PlaybackSkipped`，重启后仍然有效。
+- 只在打开多选面板或切换时枚举设备，不增加后台轮询。连接新设备后，重新打开面板即可刷新。排除项按 Windows 音频端点 ID 保存在当前用户的 `HKCU\Software\MicScrollLockLed\PlaybackSkipped`，重启后仍然有效。
 - 切换目标为系统常规和多媒体输出。程序不会主动设置通信输出、麦克风、音量或静音。指定了独立输出设备的播放器、游戏或会议软件可能不会跟随系统切换。
 - 设置默认输出使用 Windows 未公开的 `IPolicyConfig` 接口。若系统不支持或切换失败，屏幕上会显示提示，可在 Windows 声音设置中检查。
 
@@ -83,11 +87,11 @@ Set-Location MicKey-Side-light-indicator
 
 | 诊断参数 | 用途 |
 | --- | --- |
-| `--self-test` | 用模拟设备验证播放循环、排除项、切换失败回退、两套灯光协议、状态去重、配置解析和内嵌资源，不操作实机 |
+| `--self-test` | 使用隐藏的 Windows 列表控件和模拟设备验证连续多选、保存失败回退、窗口定位、播放循环、灯光协议、配置解析和资源，不修改实际设置 |
 | `--probe` | 读取麦克风状态和 AL75 设备信息，枚举 FE75 接口，不设置灯光 |
 | `--idle-test` | 启动托盘约 40 秒后退出，期间正常同步灯光。请先退出常驻实例 |
 
-入口和托盘逻辑见 [main.cpp](main.cpp)，麦克风监听见 [audio.h](audio.h)，播放设备切换见 [playback.h](playback.h)，浮窗见 [output_tip.h](output_tip.h)，两种键盘的 HID 协议见 [lights.h](lights.h)，测试见 [checks.h](checks.h)。
+入口和托盘逻辑见 [main.cpp](main.cpp)，麦克风监听见 [audio.h](audio.h)，播放设备切换见 [playback.h](playback.h)，多选和窗口定位见 [dialogs.h](dialogs.h)，浮窗见 [output_tip.h](output_tip.h)，两种键盘的 HID 协议见 [lights.h](lights.h)，测试见 [checks.h](checks.h)。
 
 <details>
 <summary>校验下载文件</summary>
@@ -99,7 +103,7 @@ Get-FileHash .\MicScrollLockLed.exe -Algorithm SHA256
 
 | 文件 | SHA-256 |
 | --- | --- |
-| `MicKey-windows-x64.zip` | `FBE5BCC0AF6740283D086EB3D40BE3897CC780B654F45D60DA789DEAFF5D2CA7` |
-| `MicScrollLockLed.exe` | `D722F6628A284D8413149CCDD1395B7A7EDD945E6C537A5E061294134D6874CF` |
+| `MicKey-windows-x64.zip` | `0547A4A104789E9868B423EC6579C92E89CA53F6CC4087364FE6519B5B313D06` |
+| `MicScrollLockLed.exe` | `AB64A656AF7313BDEA38484E773B0F097F5B0326DA0AB6FBCA3CECC4084C4971` |
 
 </details>

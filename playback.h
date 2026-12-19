@@ -7,7 +7,6 @@
 // local to one menu opening or key press; no playback listener or timer.
 namespace Playback {
 constexpr wchar_t skippedKey[]=L"Software\\MicScrollLockLed\\PlaybackSkipped";
-constexpr UINT firstItem=1000;
 constexpr PROPERTYKEY friendlyName={{0xa45c254e,0xdf1c,0x4efd,{0x80,0x20,0x67,0xd1,0x46,0xa8,0x50,0xe0}},14};
 constexpr GUID policyClass={0x870af99c,0x171d,0x4f9e,{0xaf,0x0d,0xe6,0x3d,0xf4,0x0c,0x2b,0xc9}};
 constexpr GUID policyId={0xf8679f50,0x850a,0x41cf,{0x9c,0x72,0x43,0x0f,0x29,0x02,0x90,0xc8}};
@@ -53,13 +52,13 @@ inline bool included(LPCWSTR id){
     DWORD value=0,n=sizeof(value);
     return RegGetValueW(HKEY_CURRENT_USER,skippedKey,id,RRF_RT_REG_DWORD,nullptr,&value,&n)!=ERROR_SUCCESS||!value;
 }
-inline bool toggle(const Output& d){
-    if(!d.included){
-        auto err=RegDeleteKeyValueW(HKEY_CURRENT_USER,skippedKey,d.id);
+inline bool setIncluded(LPCWSTR id,bool enable){
+    if(enable){
+        auto err=RegDeleteKeyValueW(HKEY_CURRENT_USER,skippedKey,id);
         return err==ERROR_SUCCESS||err==ERROR_FILE_NOT_FOUND;
     }
     DWORD skip=1;
-    return RegSetKeyValueW(HKEY_CURRENT_USER,skippedKey,d.id,REG_DWORD,&skip,sizeof(skip))==ERROR_SUCCESS;
+    return RegSetKeyValueW(HKEY_CURRENT_USER,skippedKey,id,REG_DWORD,&skip,sizeof(skip))==ERROR_SUCCESS;
 }
 inline LPWSTR defaultId(IMMDeviceEnumerator* devices,ERole role){
     IMMDevice* d=nullptr;
@@ -105,7 +104,7 @@ struct List {
         IMMDeviceCollection* list=nullptr;
         if(FAILED(devices->EnumAudioEndpoints(eRender,DEVICE_STATE_ACTIVE,&list)))return false;
         UINT n=0;
-        bool ok=SUCCEEDED(list->GetCount(&n))&&n<65536-firstItem;
+        bool ok=SUCCEEDED(list->GetCount(&n))&&n<65536;
         if(ok&&n){
             items=(Output*)HeapAlloc(GetProcessHeap(),HEAP_ZERO_MEMORY,n*sizeof(Output));
             ok=items!=nullptr;
@@ -121,19 +120,6 @@ struct List {
         return ok;
     }
     LPCWSTR current() const {return multimedia?multimedia:console;}
-    void menu(HMENU sub) const {
-        if(!count)AppendMenuW(sub,MF_GRAYED,0,L"未找到可用播放设备");
-        for(int i=0;i<count;i++){
-            const auto& d=items[i];
-            wchar_t title[550]{};size_t j=0;
-            for(auto p=d.name;*p;++p){
-                if(*p=='&')title[j++]='&';
-                title[j++]=*p;
-            }
-            if(same(d.id,current()))StringCchCatW(title,ARRAYSIZE(title),L"  （当前）");
-            AppendMenuW(sub,d.included?MF_CHECKED:0,firstItem+i,title);
-        }
-    }
 };
 
 // If the second role fails, restore any role we already changed.

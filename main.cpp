@@ -3,12 +3,13 @@
 #include "settings.h"
 #include "playback.h"
 #include "output_tip.h"
+#include "dialogs.h"
 #include "checks.h"
 
 namespace {
 constexpr UINT trayMsg=WM_APP+1,keyMsg=WM_APP+2;
 enum Timer:UINT_PTR{Coalesce=1,Hotplug,Recover,EndTest};
-enum Action:UINT {Toggle=1,Shortcut,Sync,Voice,Startup,Quit,NextOutput};
+enum Action:UINT {Toggle=1,Shortcut,Sync,Voice,Startup,Quit,NextOutput,ChooseOutputs};
 constexpr int micKeyId=1,outputKeyId=2;
 constexpr UINT outputMsg=WM_APP+3;
 HWND window{},editor{};
@@ -115,6 +116,7 @@ INT_PTR CALLBACK edit(HWND dlg,UINT msg,WPARAM wp,LPARAM lp){
     switch(msg){
     case WM_INITDIALOG:
         editor=dlg;candidate=cfg.combo;
+        Dialogs::place(dlg,*reinterpret_cast<const POINT*>(lp));
         describe(candidate,label);
         SetDlgItemTextW(dlg,101,label);
         SetWindowTextW(dlg,L"MicKey · 设置快捷键");
@@ -148,12 +150,8 @@ void menu(){
     AppendMenuW(m,MF_SEPARATOR,0,nullptr);
     AppendMenuW(m,0,Toggle,state==1?L"开启麦克风":state==0?L"静音麦克风":L"切换麦克风");
     AppendMenuW(m,keys?0:MF_GRAYED,Shortcut,entry);
-    Playback::List outputs;
-    HMENU devices=CreatePopupMenu();
-    if(outputs.load())outputs.menu(devices);
-    else AppendMenuW(devices,MF_GRAYED,0,L"无法读取播放设备");
     AppendMenuW(m,0,NextOutput,L"切换播放设备\tIns");
-    AppendMenuW(m,MF_POPUP,(UINT_PTR)devices,L"参与循环的播放设备");
+    AppendMenuW(m,0,ChooseOutputs,L"参与循环的播放设备…");
     AppendMenuW(m,0,Sync,L"重新同步侧灯");
     AppendMenuW(m,MF_SEPARATOR,0,nullptr);
     AppendMenuW(m,cfg.voice?MF_CHECKED:0,Voice,L"声音提示");
@@ -165,16 +163,20 @@ void menu(){
     UINT cmd=(UINT)TrackPopupMenu(m,TPM_RETURNCMD|TPM_RIGHTBUTTON,pt.x,pt.y,0,window,nullptr);
     DestroyMenu(m);
     PostMessageW(window,WM_NULL,0,0);
-    if(cmd>=Playback::firstItem&&cmd<Playback::firstItem+outputs.count){
-        if(!Playback::toggle(outputs.items[cmd-Playback::firstItem]))balloon(L"播放设备选择保存失败。");
-        return;
-    }
     switch(cmd){
+    case ChooseOutputs:{
+        Playback::List outputs;
+        if(!outputs.load()){balloon(L"无法读取播放设备。");break;}
+        Dialogs::Picker picker{outputs.items,outputs.count,outputs.current(),pt};
+        if(!Dialogs::initList()||DialogBoxParamW(inst,MAKEINTRESOURCEW(7),window,
+                Dialogs::Picker::proc,reinterpret_cast<LPARAM>(&picker))==-1)
+            balloon(L"无法打开播放设备选择窗口。");
+        break;}
     case NextOutput:switchOutput();break;
     case Toggle:update(false,true);break;
     case Shortcut:{
         hotkey(false);
-        auto r=DialogBoxParamW(inst,MAKEINTRESOURCEW(6),window,edit,0);
+        auto r=DialogBoxParamW(inst,MAKEINTRESOURCEW(6),window,edit,reinterpret_cast<LPARAM>(&pt));
         editor=nullptr;
         if(r==IDOK){cfg.combo=candidate;if(!cfg.save())balloon(L"快捷键设置保存失败。");}
         if(r==-1)balloon(L"无法打开快捷键设置。");
