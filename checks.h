@@ -126,6 +126,19 @@ int checkProtocol(HINSTANCE module){
     Settings demo;
     demo.decode("{\"Hotkey\":\"Alt\\u002BShift\\u002BF8\",\"VoiceEnabled\":false}");
     if(demo.voice||demo.combo.vk!=VK_F8||demo.combo.mods!=(MOD_SHIFT|MOD_ALT))return 32;
+    Combo parsed{};
+    if(parse(L"Ins",parsed)||parse(L"Ctrl+Ins",parsed)||parse(L"Shift+Insert",parsed))return 70;
+    demo.decode("{\"Hotkey\":\"Ctrl\\u002BIns\"}");
+    if(demo.combo.vk!='Q'||demo.combo.mods!=MOD_CONTROL||demo.voice)return 71;
+    for(UINT mods=0;mods<16;mods++){
+        auto data=MAKELPARAM(mods,VK_INSERT);
+        if(resolveHotkey({mods,VK_INSERT},micKeyId,data)!=HotkeyAction::None)return 72;
+        if(resolveHotkey(demo.combo,outputKeyId,data)!=(mods?HotkeyAction::None:HotkeyAction::Playback))return 73;
+    }
+    auto ctrlQ=MAKELPARAM(MOD_CONTROL|MOD_NOREPEAT,'Q');
+    if(resolveHotkey(demo.combo,micKeyId,ctrlQ)!=HotkeyAction::Microphone||
+       resolveHotkey(demo.combo,outputKeyId,ctrlQ)!=HotkeyAction::None||
+       resolveHotkey(demo.combo,micKeyId,MAKELPARAM(0,'Q'))!=HotkeyAction::None)return 74;
     if(!FindResourceW(module,MAKEINTRESOURCEW(6),RT_DIALOG))return 33;
     for(int i=1;i<=3;i++)if(!LoadIconW(module,MAKEINTRESOURCEW(i)))return 34;
     for(int i=4;i<=5;i++)if(!FindResourceW(module,MAKEINTRESOURCEW(i),L"WAVE"))return 35;

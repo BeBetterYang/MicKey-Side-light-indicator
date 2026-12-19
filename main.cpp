@@ -10,8 +10,6 @@ namespace {
 constexpr UINT trayMsg=WM_APP+1,keyMsg=WM_APP+2;
 enum Timer:UINT_PTR{Coalesce=1,Hotplug,Recover,EndTest};
 enum Action:UINT {Toggle=1,Shortcut,Sync,Voice,Startup,Quit,NextOutput,ChooseOutputs};
-constexpr int micKeyId=1,outputKeyId=2;
-constexpr UINT outputMsg=WM_APP+3;
 HWND window{},editor{};
 HINSTANCE inst{};
 HHOOK keys{};
@@ -80,20 +78,20 @@ LRESULT CALLBACK onKey(int code,WPARAM event,LPARAM data){
             if(editor){
                 if(!up&&GetForegroundWindow()==editor&&vk!=VK_ESCAPE)
                     PostMessageW(editor,keyMsg,vk,modifiers());
-            }else{
-                if(vk==VK_INSERT&&!up&&!outputRegistered&&!insertWithModifier){
+            }else if(vk==VK_INSERT){
+                if(!up&&!outputRegistered&&!insertWithModifier){
                     if(!modifiers()){
                         swallowInsert=true;
-                        PostMessageW(window,outputMsg,0,0);
+                        PostMessageW(window,keyMsg,outputKeyId,MAKELPARAM(0,vk));
                         return 1;
                     }
                     insertWithModifier=true;
                 }
-                if(vk==cfg.combo.vk){
-                    if(up)pressedMain=false;
-                    else if(!pressedMain&&cfg.combo.mods==modifiers()){
-                        pressedMain=true;PostMessageW(window,keyMsg,0,0);
-                    }
+            }else if(vk==cfg.combo.vk){
+                if(up)pressedMain=false;
+                else if(!pressedMain&&cfg.combo.mods==modifiers()){
+                    pressedMain=true;
+                    PostMessageW(window,keyMsg,micKeyId,MAKELPARAM(cfg.combo.mods,vk));
                 }
             }
         }
@@ -104,7 +102,7 @@ void hotkey(bool enable){
     if(registered){UnregisterHotKey(window,micKeyId);registered=false;}
     if(outputRegistered){UnregisterHotKey(window,outputKeyId);outputRegistered=false;}
     if(enable){
-        registered=RegisterHotKey(window,micKeyId,cfg.combo.mods|MOD_NOREPEAT,cfg.combo.vk)!=FALSE;
+        registered=cfg.combo.vk!=VK_INSERT&&RegisterHotKey(window,micKeyId,cfg.combo.mods|MOD_NOREPEAT,cfg.combo.vk)!=FALSE;
         outputRegistered=RegisterHotKey(window,outputKeyId,MOD_NOREPEAT,VK_INSERT)!=FALSE;
         if(!registered&&!keys)balloon(L"快捷键注册失败，请重新设置。");
         else if(!outputRegistered&&!keys)balloon(L"Insert 注册失败，请从托盘切换播放设备。");
@@ -123,9 +121,13 @@ INT_PTR CALLBACK edit(HWND dlg,UINT msg,WPARAM wp,LPARAM lp){
         return TRUE;
     case keyMsg:{
         wchar_t name[24]{};
-        if((lp&(MOD_CONTROL|MOD_ALT|MOD_SHIFT))&&keyText((UINT)wp,name)){
+        if(wp==VK_INSERT){
+            SetDlgItemTextW(dlg,101,L"Ins 已保留用于切换播放设备");
+            EnableWindow(GetDlgItem(dlg,IDOK),FALSE);
+        }else if((lp&(MOD_CONTROL|MOD_ALT|MOD_SHIFT))&&keyText((UINT)wp,name)){
             candidate={(UINT)lp,(UINT)wp};describe(candidate,label);
             SetDlgItemTextW(dlg,101,label);
+            EnableWindow(GetDlgItem(dlg,IDOK),TRUE);
         }
         return TRUE;}
     case WM_COMMAND:
@@ -211,12 +213,11 @@ LRESULT CALLBACK handler(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             update();
         }
         return 0;
-    case outputMsg:switchOutput();return 0;
     case WM_HOTKEY:
-        if(wp==outputKeyId){switchOutput();return 0;}
-        if(wp!=micKeyId)return 0;
-        [[fallthrough]];
     case keyMsg:{
+        auto action=resolveHotkey(cfg.combo,wp,lp);
+        if(action==HotkeyAction::Playback){switchOutput();return 0;}
+        if(action!=HotkeyAction::Microphone)return 0;
         auto now=GetTickCount64();
         if(!editor&&now-previous>=350){previous=now;update(false,true);}
         return 0;}
@@ -260,7 +261,6 @@ int WINAPI wWinMain(HINSTANCE module,HINSTANCE,PWSTR args,int){
         return 12;
     }
     cfg.load();
-    if(cfg.combo.vk==VK_INSERT&&!cfg.combo.mods)cfg.combo={MOD_CONTROL,'Q'};
     WNDCLASSW wc{};wc.hInstance=module;wc.lpszClassName=L"MicKey.Native.Tray";wc.lpfnWndProc=handler;
     if(!RegisterClassW(&wc))return 13;
     window=CreateWindowExW(WS_EX_TOOLWINDOW,wc.lpszClassName,L"MicKey",WS_POPUP,0,0,0,0,nullptr,nullptr,module,nullptr);

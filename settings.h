@@ -2,9 +2,17 @@
 #include "platform.h"
 
 struct Combo {UINT mods;UINT vk;};
+constexpr int micKeyId=1,outputKeyId=2;
+enum class HotkeyAction {None,Microphone,Playback};
+constexpr HotkeyAction resolveHotkey(Combo mic,WPARAM id,LPARAM data){
+    UINT vk=HIWORD(data),mods=LOWORD(data)&~MOD_NOREPEAT;
+    if(vk==VK_INSERT)
+        return id==outputKeyId&&!mods?HotkeyAction::Playback:HotkeyAction::None;
+    return id==micKeyId&&vk&&vk==mic.vk&&mods==mic.mods?HotkeyAction::Microphone:HotkeyAction::None;
+}
 struct KeyName {UINT vk;const wchar_t* name;};
 static constexpr KeyName names[]={
-    {VK_INSERT,L"Ins"},{VK_DELETE,L"Delete"},{VK_HOME,L"Home"},{VK_END,L"End"},
+    {VK_DELETE,L"Delete"},{VK_HOME,L"Home"},{VK_END,L"End"},
     {VK_PRIOR,L"PageUp"},{VK_NEXT,L"PageDown"},{VK_LEFT,L"Left"},{VK_UP,L"Up"},
     {VK_DOWN,L"Down"},{VK_RIGHT,L"Right"},{VK_SPACE,L"Space"},{VK_PAUSE,L"Pause"},
     {VK_BACK,L"Back"},{VK_RETURN,L"Enter"},{VK_TAB,L"Tab"},{VK_SCROLL,L"Scroll"},
@@ -66,7 +74,7 @@ struct Settings {
             }
             text[i]=(unsigned char)*k++;
         }
-        parse(text,combo);
+        if(!parse(text,combo))combo={MOD_CONTROL,'Q'};
     }
     void load(){
         DWORD n=GetEnvironmentVariableW(L"LOCALAPPDATA",directory,MAX_PATH);

@@ -21,7 +21,9 @@ MicKey 是一个原生 C++ 托盘程序。一个进程即可控制 AL75 Pro 和 
 3. 按 <kbd>Ctrl</kbd> + <kbd>Q</kbd> 或双击托盘图标切换麦克风。单按 <kbd>Insert</kbd> 切换播放设备，屏幕顶部会显示设备名称约 1.5 秒。
 4. 右键托盘图标可以选择参与循环的播放设备、修改麦克风快捷键、开关声音提示、重新同步侧灯或启用开机自启动。
 
-**旧版用户注意**　单按 <kbd>Insert</kbd> 已改为切换播放设备，不再切换麦克风或触发编辑器的覆盖模式。长按只触发一次。默认保留 <kbd>Ctrl</kbd> + <kbd>Insert</kbd> 和 <kbd>Shift</kbd> + <kbd>Insert</kbd>。声音提示只在通过 MicKey 切换麦克风时播放。正常退出时，程序会尝试关闭指示灯，并保持麦克风和播放设备的当前状态。
+**Insert 专用于播放设备**　单按 <kbd>Insert</kbd> 只切换播放设备，长按只触发一次。麦克风快捷键不能包含 <kbd>Insert</kbd>。如果旧配置使用了这个键，MicKey 会改用默认的 <kbd>Ctrl</kbd> + <kbd>Q</kbd> 控制麦克风。<kbd>Ctrl</kbd> + <kbd>Insert</kbd> 和 <kbd>Shift</kbd> + <kbd>Insert</kbd> 仍可用于复制和粘贴。
+
+声音提示只在通过 MicKey 切换麦克风时播放。正常退出时，程序会尝试关闭指示灯，并保持麦克风和播放设备的当前状态。
 
 ## 选择播放设备
 
@@ -103,7 +105,7 @@ Get-FileHash .\MicScrollLockLed.exe -Algorithm SHA256
 
 | 文件 | SHA-256 |
 | --- | --- |
-| `MicKey-windows-x64.zip` | `0547A4A104789E9868B423EC6579C92E89CA53F6CC4087364FE6519B5B313D06` |
-| `MicScrollLockLed.exe` | `AB64A656AF7313BDEA38484E773B0F097F5B0326DA0AB6FBCA3CECC4084C4971` |
+| `MicKey-windows-x64.zip` | `ECC58245DC9A070410E9E0E83AAD09CBDEAB2378E5A5DB883C333DD7AAEF4E1C` |
+| `MicScrollLockLed.exe` | `6DDC5E19C5069C5F08C09ECC6258451712D807159B9CFF227B61E3257DAD74E0` |
 
 </details>
