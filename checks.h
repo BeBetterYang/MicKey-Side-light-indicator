@@ -1,4 +1,35 @@
 #pragma once
+#include "playback.h"
+
+inline bool checkPlayback(){
+    using namespace Playback;
+    wchar_t a[]=L"a",b[]=L"b",c[]=L"c";
+    Output list[]={{c,L"USB",true},{a,L"HDMI",true},{b,L"USB",false}};
+    qsort(list,3,sizeof(Output),compare);
+    if(!same(list[0].id,a)||!same(list[1].id,b)||!same(list[2].id,c))return false;
+    if(next(list,3,a)!=2||next(list,3,b)!=2||next(list,3,c)!=0)return false;
+    if(next(list,3,nullptr)!=0||next(list,3,L"offline")!=0||next(nullptr,0,a)!=-1)return false;
+    list[0].included=false;
+    if(next(list,3,c)!=2)return false;
+    list[2].included=false;
+    if(next(list,3,c)!=-1)return false;
+    struct TestPolicy {
+        LPCWSTR roles[3]={L"a",L"b",L"c"};
+        int calls=0,fail=0;
+        bool set(LPCWSTR id,ERole role){
+            if(++calls==fail)return false;
+            roles[role]=id;return true;
+        }
+    };
+    for(int failure=0;failure<=2;++failure){
+        TestPolicy io;io.fail=failure;
+        if(Playback::select(io,a,b,L"d")!=(failure==0))return false;
+        if(!same(io.roles[eConsole],failure?a:L"d")||!same(io.roles[eMultimedia],failure?b:L"d"))return false;
+        if(!same(io.roles[eCommunications],c))return false;
+    }
+    TestPolicy io;
+    return Playback::select(io,a,a,a)&&io.calls==0;
+}
 struct Mock {
     BYTE params[7]={0,3,4,8,255,255,255},last[65]{};
     int sets=0,n=0;
@@ -20,6 +51,8 @@ struct Mock {
     void delay(int){}
 };
 int checkProtocol(HINSTANCE module){
+    if(!checkPlayback())return 41;
+    puts("PASS: playback order, wrap, exclusion, offline, single/empty list, roles, rollback");
     using namespace Lights;
     Mock a,f;
     if(!setFE(f,true)||f.n!=6||memcmp(f.last,"\x05\xa6\x01\x52\x4c\x01",6))return 21;

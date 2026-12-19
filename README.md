@@ -1,6 +1,6 @@
-# MicKey · 麦克风静音侧灯
+# MicKey · 麦克风静音侧灯与播放设备切换
 
-按一下 <kbd>Insert</kbd>，麦克风静音，键盘侧灯亮红色。再按一下，麦克风恢复，侧灯熄灭。在 Windows 中切换静音，灯光也会跟着变。
+按 <kbd>Insert</kbd> 在耳机、扬声器和显示器音频之间循环切换。按 <kbd>Ctrl</kbd> + <kbd>Q</kbd> 切换麦克风静音。静音时键盘侧灯亮红色，解除静音时熄灭。
 
 **[下载 Windows x64 便携版](https://github.com/BeBetterYang/MicKey-Side-light-indicator/raw/refs/heads/main/downloads/MicKey-windows-x64.zip)** · [键盘兼容性](#键盘兼容性) · [从源码构建](#从源码构建)
 
@@ -16,12 +16,21 @@ MicKey 是一个原生 C++ 托盘程序。一个进程即可控制 AL75 Pro 和 
 
 ## 快速开始
 
-1. 确认键盘符合下方的型号和固件要求。如果运行着旧版 MicKey，先从系统托盘退出。
+1. 如果运行着旧版 MicKey，先从系统托盘退出。只有侧灯联动需要下方列出的键盘和固件，音频快捷键可独立使用。
 2. 解压下载的 ZIP，把 `MicScrollLockLed.exe` 放在固定目录并运行。程序启动时会同步当前静音状态。
-3. 按 <kbd>Ctrl</kbd> + <kbd>Q</kbd> 或单按 <kbd>Insert</kbd>，观察托盘图标和侧灯。也可以双击托盘图标切换。
-4. 右键托盘图标可以查看已识别的键盘、修改快捷键、开关声音提示、重新同步侧灯或启用开机自启动。
+3. 按 <kbd>Ctrl</kbd> + <kbd>Q</kbd> 或双击托盘图标切换麦克风。单按 <kbd>Insert</kbd> 切换播放设备，屏幕顶部会显示设备名称约 1.5 秒。
+4. 右键托盘图标可以选择参与循环的播放设备、修改麦克风快捷键、开关声音提示、重新同步侧灯或启用开机自启动。
 
-单按 <kbd>Insert</kbd> 也会传给当前应用，可能切换编辑器的插入或覆盖模式。声音提示只在通过 MicKey 主动切换时播放。正常退出时，程序会尝试关闭指示灯，并保持麦克风当前状态。
+**旧版用户注意**　单按 <kbd>Insert</kbd> 已改为切换播放设备，不再切换麦克风或触发编辑器的覆盖模式。长按只触发一次。默认保留 <kbd>Ctrl</kbd> + <kbd>Insert</kbd> 和 <kbd>Shift</kbd> + <kbd>Insert</kbd>。声音提示只在通过 MicKey 切换麦克风时播放。正常退出时，程序会尝试关闭指示灯，并保持麦克风和播放设备的当前状态。
+
+## 选择播放设备
+
+右键托盘图标，打开「参与循环的播放设备」。勾选表示加入循环，「当前」表示默认多媒体输出。如果只想在耳机和音箱之间切换，取消勾选显示器即可。也可直接点击托盘菜单的「切换播放设备」。
+
+- 默认包含所有在线输出，按显示名称排序，跳过断开或取消勾选的设备。到达末尾后回到第一台。只有一台可选时保持或切到该设备，全部取消勾选时只提示。
+- 只在打开菜单或切换时枚举设备，不增加后台轮询。排除项按 Windows 音频端点 ID 保存在当前用户的 `HKCU\Software\MicScrollLockLed\PlaybackSkipped`，重启后仍然有效。
+- 切换目标为系统常规和多媒体输出。程序不会主动设置通信输出、麦克风、音量或静音。指定了独立输出设备的播放器、游戏或会议软件可能不会跟随系统切换。
+- 设置默认输出使用 Windows 未公开的 `IPolicyConfig` 接口。若系统不支持或切换失败，屏幕上会显示提示，可在 Windows 声音设置中检查。
 
 ## 键盘兼容性
 
@@ -50,7 +59,7 @@ MicKey 使用 Windows Core Audio 回调监听静音和默认设备变化。相�
 | 系统暂时无法读取麦克风 | 每 5 秒尝试恢复，成功后停止 |
 | AL75 需要改变灯光 | 先查询再写入，800 毫秒后读回验证，必要时再等 500 毫秒复查 |
 
-在一台接入 AL75 Pro 的 Windows x64 电脑上，空闲采样 30 秒，专用工作集约 **1.46 MiB**，总工作集约 **9.82 MiB**，进程累计 CPU 时间在计时精度内未增加。实际占用会随系统、驱动和操作而变化。
+此前在一台接入 AL75 Pro 的 Windows x64 电脑上，对加入播放切换前的 C++ 版空闲采样 30 秒，专用工作集约 **1.46 MiB**，总工作集约 **9.82 MiB**，进程累计 CPU 时间在计时精度内未增加。实际占用会随系统、驱动和操作而变化。
 
 ## 常见问题
 
@@ -74,11 +83,11 @@ Set-Location MicKey-Side-light-indicator
 
 | 诊断参数 | 用途 |
 | --- | --- |
-| `--self-test` | 用模拟设备验证两套灯光协议、状态去重、错误处理、配置解析和内嵌资源，不操作实机 |
+| `--self-test` | 用模拟设备验证播放循环、排除项、切换失败回退、两套灯光协议、状态去重、配置解析和内嵌资源，不操作实机 |
 | `--probe` | 读取麦克风状态和 AL75 设备信息，枚举 FE75 接口，不设置灯光 |
 | `--idle-test` | 启动托盘约 40 秒后退出，期间正常同步灯光。请先退出常驻实例 |
 
-入口和托盘逻辑见 [main.cpp](main.cpp)，音频监听见 [audio.h](audio.h)，两种键盘的 HID 协议见 [lights.h](lights.h)，测试见 [checks.h](checks.h)。
+入口和托盘逻辑见 [main.cpp](main.cpp)，麦克风监听见 [audio.h](audio.h)，播放设备切换见 [playback.h](playback.h)，浮窗见 [output_tip.h](output_tip.h)，两种键盘的 HID 协议见 [lights.h](lights.h)，测试见 [checks.h](checks.h)。
 
 <details>
 <summary>校验下载文件</summary>
@@ -90,7 +99,7 @@ Get-FileHash .\MicScrollLockLed.exe -Algorithm SHA256
 
 | 文件 | SHA-256 |
 | --- | --- |
-| `MicKey-windows-x64.zip` | `66C41F9FADDEAF24D690C355586F7B5A6F12CB639B25258CC8ED763BDB56496B` |
-| `MicScrollLockLed.exe` | `1BA7BBE3C709C665667ED2316A25A77BCD4871914EEE25C27EFF9A11D35B6E26` |
+| `MicKey-windows-x64.zip` | `FBE5BCC0AF6740283D086EB3D40BE3897CC780B654F45D60DA789DEAFF5D2CA7` |
+| `MicScrollLockLed.exe` | `D722F6628A284D8413149CCDD1395B7A7EDD945E6C537A5E061294134D6874CF` |
 
 </details>

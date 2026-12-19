@@ -1,12 +1,16 @@
 #include "audio.h"
 #include "lights.h"
 #include "settings.h"
+#include "playback.h"
+#include "output_tip.h"
 #include "checks.h"
 
 namespace {
 constexpr UINT trayMsg=WM_APP+1,keyMsg=WM_APP+2;
 enum Timer:UINT_PTR{Coalesce=1,Hotplug,Recover,EndTest};
-enum Action:UINT {Toggle=1,Shortcut,Sync,Voice,Startup,Quit};
+enum Action:UINT {Toggle=1,Shortcut,Sync,Voice,Startup,Quit,NextOutput};
+constexpr int micKeyId=1,outputKeyId=2;
+constexpr UINT outputMsg=WM_APP+3;
 HWND window{},editor{};
 HINSTANCE inst{};
 HHOOK keys{};
@@ -20,7 +24,8 @@ NOTIFYICONDATAW icon{};
 HICON green{},redIcon{},neutral{};
 int state=-2;
 LPARAM attached=0;
-bool registered=false,pressedMain=false,pressedInsert=false,closing=false,forceNext=false;
+bool registered=false,outputRegistered=false,pressedMain=false,closing=false,forceNext=false;
+bool swallowInsert=false,insertWithModifier=false;
 bool testRun=false;
 ULONGLONG previous=0;
 
@@ -66,16 +71,27 @@ LRESULT CALLBACK onKey(int code,WPARAM event,LPARAM data){
         UINT vk=key->vkCode;
         if(!(key->flags&LLKHF_INJECTED)){
             bool up=!!(key->flags&LLKHF_UP);
+            if(vk==VK_INSERT&&swallowInsert){
+                if(up)swallowInsert=false;
+                return 1;
+            }
+            if(vk==VK_INSERT&&up)insertWithModifier=false;
             if(editor){
                 if(!up&&GetForegroundWindow()==editor&&vk!=VK_ESCAPE)
                     PostMessageW(editor,keyMsg,vk,modifiers());
-            }else if(vk==VK_INSERT||vk==cfg.combo.vk){
-                bool& held=vk==VK_INSERT?pressedInsert:pressedMain;
-                if(up)held=false;
-                else if(!held){
-                    UINT mods=modifiers();
-                    if((vk==VK_INSERT&&!mods)||(vk==cfg.combo.vk&&cfg.combo.mods==mods)){
-                        held=true;PostMessageW(window,keyMsg,0,0);
+            }else{
+                if(vk==VK_INSERT&&!up&&!outputRegistered&&!insertWithModifier){
+                    if(!modifiers()){
+                        swallowInsert=true;
+                        PostMessageW(window,outputMsg,0,0);
+                        return 1;
+                    }
+                    insertWithModifier=true;
+                }
+                if(vk==cfg.combo.vk){
+                    if(up)pressedMain=false;
+                    else if(!pressedMain&&cfg.combo.mods==modifiers()){
+                        pressedMain=true;PostMessageW(window,keyMsg,0,0);
                     }
                 }
             }
@@ -84,13 +100,15 @@ LRESULT CALLBACK onKey(int code,WPARAM event,LPARAM data){
     return CallNextHookEx(keys,code,event,data);
 }
 void hotkey(bool enable){
-    if(registered){UnregisterHotKey(window,1);registered=false;}
+    if(registered){UnregisterHotKey(window,micKeyId);registered=false;}
+    if(outputRegistered){UnregisterHotKey(window,outputKeyId);outputRegistered=false;}
     if(enable){
-        registered=RegisterHotKey(window,1,cfg.combo.mods|MOD_NOREPEAT,cfg.combo.vk)!=FALSE;
+        registered=RegisterHotKey(window,micKeyId,cfg.combo.mods|MOD_NOREPEAT,cfg.combo.vk)!=FALSE;
+        outputRegistered=RegisterHotKey(window,outputKeyId,MOD_NOREPEAT,VK_INSERT)!=FALSE;
         if(!registered&&!keys)balloon(L"快捷键注册失败，请重新设置。");
-        else if(!keys)balloon(L"键盘备用通道不可用，单按 Insert 可能失效。");
+        else if(!outputRegistered&&!keys)balloon(L"Insert 注册失败，请从托盘切换播放设备。");
     }
-    pressedInsert=pressedMain=false;
+    insertWithModifier=pressedMain=false;
 }
 INT_PTR CALLBACK edit(HWND dlg,UINT msg,WPARAM wp,LPARAM lp){
     wchar_t label[80]{};
@@ -115,6 +133,12 @@ INT_PTR CALLBACK edit(HWND dlg,UINT msg,WPARAM wp,LPARAM lp){
     }
     return FALSE;
 }
+void switchOutput(){
+    if(editor||closing)return;
+    wchar_t label[320]{};
+    Playback::cycle(label);
+    if(!OutputTip::show(inst,label))balloon(label);
+}
 void menu(){
     HMENU m=CreatePopupMenu();
     wchar_t label[80]{},entry[125]{};
@@ -124,6 +148,12 @@ void menu(){
     AppendMenuW(m,MF_SEPARATOR,0,nullptr);
     AppendMenuW(m,0,Toggle,state==1?L"开启麦克风":state==0?L"静音麦克风":L"切换麦克风");
     AppendMenuW(m,keys?0:MF_GRAYED,Shortcut,entry);
+    Playback::List outputs;
+    HMENU devices=CreatePopupMenu();
+    if(outputs.load())outputs.menu(devices);
+    else AppendMenuW(devices,MF_GRAYED,0,L"无法读取播放设备");
+    AppendMenuW(m,0,NextOutput,L"切换播放设备\tIns");
+    AppendMenuW(m,MF_POPUP,(UINT_PTR)devices,L"参与循环的播放设备");
     AppendMenuW(m,0,Sync,L"重新同步侧灯");
     AppendMenuW(m,MF_SEPARATOR,0,nullptr);
     AppendMenuW(m,cfg.voice?MF_CHECKED:0,Voice,L"声音提示");
@@ -132,10 +162,15 @@ void menu(){
     AppendMenuW(m,0,Quit,L"退出");
     POINT pt;GetCursorPos(&pt);
     SetForegroundWindow(window);
-    auto cmd=TrackPopupMenu(m,TPM_RETURNCMD|TPM_RIGHTBUTTON,pt.x,pt.y,0,window,nullptr);
+    UINT cmd=(UINT)TrackPopupMenu(m,TPM_RETURNCMD|TPM_RIGHTBUTTON,pt.x,pt.y,0,window,nullptr);
     DestroyMenu(m);
     PostMessageW(window,WM_NULL,0,0);
+    if(cmd>=Playback::firstItem&&cmd<Playback::firstItem+outputs.count){
+        if(!Playback::toggle(outputs.items[cmd-Playback::firstItem]))balloon(L"播放设备选择保存失败。");
+        return;
+    }
     switch(cmd){
+    case NextOutput:switchOutput();break;
     case Toggle:update(false,true);break;
     case Shortcut:{
         hotkey(false);
@@ -163,7 +198,7 @@ LRESULT CALLBACK handler(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     switch(msg){
     case WM_DEVICECHANGE:case WM_POWERBROADCAST:
         if((msg==WM_DEVICECHANGE&&isTarget(wp,lp))||(msg==WM_POWERBROADCAST&&wp==PBT_APMRESUMEAUTOMATIC)){
-            pressedInsert=pressedMain=false;
+            insertWithModifier=swallowInsert=pressedMain=false;
             SetTimer(h,Hotplug,600,nullptr);
         }
         return TRUE;
@@ -174,7 +209,12 @@ LRESULT CALLBACK handler(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             update();
         }
         return 0;
-    case WM_HOTKEY:case keyMsg:{
+    case outputMsg:switchOutput();return 0;
+    case WM_HOTKEY:
+        if(wp==outputKeyId){switchOutput();return 0;}
+        if(wp!=micKeyId)return 0;
+        [[fallthrough]];
+    case keyMsg:{
         auto now=GetTickCount64();
         if(!editor&&now-previous>=350){previous=now;update(false,true);}
         return 0;}
@@ -218,6 +258,7 @@ int WINAPI wWinMain(HINSTANCE module,HINSTANCE,PWSTR args,int){
         return 12;
     }
     cfg.load();
+    if(cfg.combo.vk==VK_INSERT&&!cfg.combo.mods)cfg.combo={MOD_CONTROL,'Q'};
     WNDCLASSW wc{};wc.hInstance=module;wc.lpszClassName=L"MicKey.Native.Tray";wc.lpfnWndProc=handler;
     if(!RegisterClassW(&wc))return 13;
     window=CreateWindowExW(WS_EX_TOOLWINDOW,wc.lpszClassName,L"MicKey",WS_POPUP,0,0,0,0,nullptr,nullptr,module,nullptr);
@@ -238,7 +279,8 @@ int WINAPI wWinMain(HINSTANCE module,HINSTANCE,PWSTR args,int){
     if(testRun)SetTimer(window,EndTest,40000,nullptr);
     MSG msg;
     while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}
-    if(testRun)printf("reads=%u discovery=%ld updates=%ld connected=%lld hook=%d hotkey=%d\n",mic.reads,lamps.scans,lamps.updates,(long long)attached,!!keys,registered);
+    if(testRun)printf("reads=%u discovery=%ld updates=%ld connected=%lld hook=%d hotkey=%d insert=%d\n",mic.reads,lamps.scans,lamps.updates,(long long)attached,!!keys,registered,outputRegistered);
+    if(OutputTip::popup)DestroyWindow(OutputTip::popup);
     hotkey(false);
     if(keys)UnhookWindowsHookEx(keys);
     if(hidEvents)UnregisterDeviceNotification(hidEvents);
